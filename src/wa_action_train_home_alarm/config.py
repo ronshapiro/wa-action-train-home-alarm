@@ -29,7 +29,12 @@ class HomeAssistantCondition(BaseModel):
   model_config = ConfigDict(extra="forbid")
 
   entity_id: str
-  expected_state: str
+  expected_state: str | list[str]
+
+  def allowed_states(self) -> list[str]:
+    if isinstance(self.expected_state, str):
+      return [self.expected_state]
+    return list(self.expected_state)
 
 
 class TrainHomeAlarmConfig(ActionConfig):

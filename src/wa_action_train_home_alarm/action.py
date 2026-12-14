@@ -71,7 +71,8 @@ class TrainHomeAlarmAction(Action):
       for index, condition in enumerate(self.config.home_assistant_conditions, start=1):
         if not condition.entity_id.strip():
           errors.append(f"home_assistant_conditions[{index}]: 'entity_id' is required")
-        if not condition.expected_state.strip():
+        allowed = [state.strip() for state in condition.allowed_states() if state.strip()]
+        if not allowed:
           errors.append(f"home_assistant_conditions[{index}]: 'expected_state' is required")
     return errors
 
@@ -210,7 +211,7 @@ class TrainHomeAlarmAction(Action):
       raise TrainHomeAlarmError("home_assistant_conditions configured but Home Assistant is unset")
     for condition in self.config.home_assistant_conditions:
       entity_id = condition.entity_id.strip()
-      expected = condition.expected_state.strip()
+      allowed = [state.strip() for state in condition.allowed_states() if state.strip()]
       try:
         entity_state = await client.get_state(entity_id)
       except HomeAssistantError as error:
@@ -218,12 +219,12 @@ class TrainHomeAlarmAction(Action):
           f"failed to read Home Assistant entity {entity_id!r}: {error}"
         ) from error
       actual = entity_state.state.strip()
-      if actual.casefold() != expected.casefold():
+      if actual.casefold() not in {state.casefold() for state in allowed}:
         ctx.log.info(
-          "[TrainHomeAlarm] Skipping: Home Assistant entity %s is %r (expected %r).",
+          "[TrainHomeAlarm] Skipping: Home Assistant entity %s is %r (expected one of %r).",
           entity_id,
           actual,
-          expected,
+          allowed,
         )
         return False
     return True

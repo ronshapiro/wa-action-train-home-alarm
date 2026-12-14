@@ -421,6 +421,23 @@ async def test_send_prompt_skips_when_not_at_work(ctx: FakeContext):
   assert ctx.whatsapp.sent == []
 
 
+async def test_send_prompt_matches_any_allowed_state_in_list(ctx: FakeContext):
+  assert ctx.home_assistant is not None
+  action = make_action(
+    home_assistant_conditions=[
+      HomeAssistantCondition(
+        entity_id="device_tracker.ron",
+        expected_state=["Greater Tel Aviv", "Ron work"],
+      )
+    ]
+  )
+  ctx.home_assistant.states["device_tracker.ron"] = "Greater Tel Aviv"
+  assert await action.send_prompt(ctx)
+  ctx.home_assistant.states["device_tracker.ron"] = "Ron work"
+  assert await action.send_prompt(ctx)
+  assert len(ctx.whatsapp.sent) == 2
+
+
 async def test_scheduled_run_reports_ha_error_as_alert(ctx: FakeContext):
   assert ctx.home_assistant is not None
   ctx.home_assistant.fail_with = "connection refused"
