@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from whatsapp_core.api import PluginStorage, decode_timestamp, encode_timestamp
 
@@ -78,3 +78,15 @@ class PromptStore:
       prompt_date=prompt_date,
       sent_at=decode_timestamp(sent_at_raw),
     )
+
+  async def prune_old_prompts(self, retention: timedelta, now: datetime) -> int:
+    """Delete prompts older than `retention`. Returns the number of rows deleted."""
+    if retention <= timedelta(0):
+      return 0
+    await self.ensure_schema()
+    cutoff = encode_timestamp(now - retention)
+    deleted = await self._storage.fetch_all(
+      "DELETE FROM train_home_alarm_prompts WHERE sent_at < ? RETURNING 1",
+      (cutoff,),
+    )
+    return len(deleted)
