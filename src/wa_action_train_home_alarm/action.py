@@ -71,9 +71,10 @@ class TrainHomeAlarmAction(Action):
       for index, condition in enumerate(self.config.home_assistant_conditions, start=1):
         if not condition.entity_id.strip():
           errors.append(f"home_assistant_conditions[{index}]: 'entity_id' is required")
-        allowed = [state.strip() for state in condition.allowed_states() if state.strip()]
-        if not allowed:
-          errors.append(f"home_assistant_conditions[{index}]: 'expected_state' is required")
+        if not condition.expected_state.strip() and not condition.in_zone.strip():
+          errors.append(
+            f"home_assistant_conditions[{index}]: 'expected_state' or 'in_zone' is required"
+          )
     return errors
 
   def wants_message(self, message: MessagePreview) -> bool:
@@ -211,20 +212,37 @@ class TrainHomeAlarmAction(Action):
       raise TrainHomeAlarmError("home_assistant_conditions configured but Home Assistant is unset")
     for condition in self.config.home_assistant_conditions:
       entity_id = condition.entity_id.strip()
-      allowed = [state.strip() for state in condition.allowed_states() if state.strip()]
+      expected = condition.expected_state.strip()
+      in_zone = condition.in_zone.strip()
       try:
         entity_state = await client.get_state(entity_id)
       except HomeAssistantError as error:
         raise TrainHomeAlarmError(
           f"failed to read Home Assistant entity {entity_id!r}: {error}"
         ) from error
-      actual = entity_state.state.strip()
-      if actual.casefold() not in {state.casefold() for state in allowed}:
-        ctx.log.info(
-          "[TrainHomeAlarm] Skipping: Home Assistant entity %s is %r (expected one of %r).",
-          entity_id,
-          actual,
-          allowed,
+      if expected:
+        actual = entity_state.state.strip()
+        if actual.casefold() != expected.casefold():
+          ctx.log.info(
+            "[TrainHomeAlarm] Skipping: Home Assistant entity %s is %r (expected %r).",
+            entity_id,
+            actual,
+            expected,
+          )
+          return False
+      if in_zone:
+        raw_zones = entity_state.attributes.get("in_zones")
+        zones = (
+          [str(zone).strip().casefold() for zone in raw_zones]
+          if isinstance(raw_zones, list | tuple)
+          else []
         )
-        return False
+        if in_zone.casefold() not in zones:
+          ctx.log.info(
+            "[TrainHomeAlarm] Skipping: Home Assistant entity %s in_zones=%r (expected %r).",
+            entity_id,
+            raw_zones,
+            in_zone,
+          )
+          return False
     return True

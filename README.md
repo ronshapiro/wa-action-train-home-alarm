@@ -32,7 +32,7 @@ rules:
           reminder_minutes: 1
           home_assistant_conditions:
             - entity_id: "device_tracker.ron"
-              expected_state: "Ron work"
+              in_zone: "zone.greater_tel_aviv"
 ```
 
 ## Development

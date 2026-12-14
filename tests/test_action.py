@@ -260,7 +260,7 @@ class FakeAlerts:
 
 @dataclass
 class FakeHomeAssistant:
-  states: dict[str, str] = field(default_factory=dict)
+  states: dict[str, HomeAssistantState] = field(default_factory=dict)
   fail_with: str | None = None
 
   async def get_state(self, entity_id: str) -> HomeAssistantState:
@@ -268,7 +268,7 @@ class FakeHomeAssistant:
       raise HomeAssistantError(self.fail_with)
     if entity_id not in self.states:
       raise HomeAssistantError(f"missing entity {entity_id}")
-    return HomeAssistantState(entity_id=entity_id, state=self.states[entity_id])
+    return self.states[entity_id]
 
 
 @dataclass
@@ -324,7 +324,15 @@ async def ctx(tmp_path: Path) -> AsyncIterator[FakeContext]:
     storage=storage,
     gog=FakeGog(),
     now=FakeClock(datetime(2026, 12, 14, 13, 0, tzinfo=ISRAEL_TZ)),
-    home_assistant=FakeHomeAssistant(states={"device_tracker.ron": "Ron work"}),
+    home_assistant=FakeHomeAssistant(
+      states={
+        "device_tracker.ron": HomeAssistantState(
+          entity_id="device_tracker.ron",
+          state="Greater Tel Aviv",
+          attributes={"in_zones": ["zone.greater_tel_aviv"]},
+        )
+      }
+    ),
   )
   yield context
   storage.close()
@@ -341,7 +349,7 @@ def make_action(group_jid: str = GROUP_JID, **options: object) -> TrainHomeAlarm
     "event_duration_minutes": 5,
     "reminder_minutes": 1,
     "home_assistant_conditions": [
-      HomeAssistantCondition(entity_id="device_tracker.ron", expected_state="Ron work")
+      HomeAssistantCondition(entity_id="device_tracker.ron", in_zone="zone.greater_tel_aviv")
     ],
     **options,
   }
@@ -415,27 +423,25 @@ async def test_send_prompt_when_at_work(ctx: FakeContext):
 
 async def test_send_prompt_skips_when_not_at_work(ctx: FakeContext):
   assert ctx.home_assistant is not None
-  ctx.home_assistant.states["device_tracker.ron"] = "home"
+  ctx.home_assistant.states["device_tracker.ron"] = HomeAssistantState(
+    entity_id="device_tracker.ron",
+    state="home",
+    attributes={"in_zones": ["zone.home"]},
+  )
   sent = await make_action().send_prompt(ctx)
   assert not sent
   assert ctx.whatsapp.sent == []
 
 
-async def test_send_prompt_matches_any_allowed_state_in_list(ctx: FakeContext):
+async def test_send_prompt_matches_in_zone_even_when_state_is_smaller_zone(ctx: FakeContext):
   assert ctx.home_assistant is not None
-  action = make_action(
-    home_assistant_conditions=[
-      HomeAssistantCondition(
-        entity_id="device_tracker.ron",
-        expected_state=["Greater Tel Aviv", "Ron work"],
-      )
-    ]
+  ctx.home_assistant.states["device_tracker.ron"] = HomeAssistantState(
+    entity_id="device_tracker.ron",
+    state="Ron work",
+    attributes={"in_zones": ["zone.ron_work", "zone.greater_tel_aviv"]},
   )
-  ctx.home_assistant.states["device_tracker.ron"] = "Greater Tel Aviv"
-  assert await action.send_prompt(ctx)
-  ctx.home_assistant.states["device_tracker.ron"] = "Ron work"
-  assert await action.send_prompt(ctx)
-  assert len(ctx.whatsapp.sent) == 2
+  assert await make_action().send_prompt(ctx)
+  assert len(ctx.whatsapp.sent) == 1
 
 
 async def test_scheduled_run_reports_ha_error_as_alert(ctx: FakeContext):

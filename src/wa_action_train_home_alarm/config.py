@@ -24,17 +24,13 @@ def parse_schedule_time(text: str) -> time:
 
 
 class HomeAssistantCondition(BaseModel):
-  """One Home Assistant entity state requirement that must hold before sending."""
+  """One Home Assistant entity requirement that must hold before sending."""
 
   model_config = ConfigDict(extra="forbid")
 
   entity_id: str
-  expected_state: str | list[str]
-
-  def allowed_states(self) -> list[str]:
-    if isinstance(self.expected_state, str):
-      return [self.expected_state]
-    return list(self.expected_state)
+  expected_state: str = ""
+  in_zone: str = ""
 
 
 class TrainHomeAlarmConfig(ActionConfig):
