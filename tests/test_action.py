@@ -542,3 +542,23 @@ async def test_reply_handles_calendar_error(ctx: FakeContext):
     GROUP_JID,
     "❌ Failed to create calendar alarm for 17:30.",
   )
+
+
+async def test_trim_cache_removes_expired_prompts_and_keeps_recent_ones(ctx: FakeContext):
+  from wa_action_train_home_alarm.store import PromptStore
+
+  store = PromptStore(ctx.storage)
+  await store.save_prompt(
+    chat_jid="old@g.us",
+    prompt_date="2026-12-10",
+    sent_at=ctx.now.current - timedelta(days=3),
+  )
+  await store.save_prompt(
+    chat_jid="recent@g.us",
+    prompt_date="2026-12-14",
+    sent_at=ctx.now.current - timedelta(hours=4),
+  )
+  action = make_action()
+  assert await action.trim_cache(ctx) == 1
+  assert await store.load_prompt("old@g.us") is None
+  assert await store.load_prompt("recent@g.us") is not None

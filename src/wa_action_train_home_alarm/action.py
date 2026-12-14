@@ -24,6 +24,7 @@ from wa_action_train_home_alarm.parser import parse_alarm_time
 from wa_action_train_home_alarm.store import PromptStore
 
 PROMPT_RUN_TIMEOUT = timedelta(minutes=2)
+_PROMPT_RETENTION = timedelta(days=2)
 
 
 class TrainHomeAlarmError(RuntimeError):
@@ -86,6 +87,15 @@ class TrainHomeAlarmAction(Action):
   def schedules(self) -> list[DailySchedule]:
     name = f"train-home-alarm {self.rule.group_jid.strip()}"
     return [DailySchedule(name, self.config.get_schedule_time(), self.run_scheduled)]
+
+  async def trim_cache(self, ctx: ActionContext) -> int:
+    store = PromptStore(ctx.storage)
+    pruned = await store.prune_old_prompts(_PROMPT_RETENTION, ctx.now())
+    if pruned:
+      ctx.log.info(
+        "[TrainHomeAlarm] Pruned %d expired prompt(s) older than %s.", pruned, _PROMPT_RETENTION
+      )
+    return pruned
 
   async def run_scheduled(self, ctx: ActionContext) -> None:
     """Scheduled daily job: run with a timeout and report failures as ERROR alerts."""
