@@ -79,7 +79,7 @@ class TrainHomeAlarmAction(Action):
     return errors
 
   def wants_message(self, message: MessagePreview) -> bool:
-    return parse_alarm_time(message.text) is not None
+    return bool(message.text.strip())
 
   def batch_key(self) -> str:
     return f"{self.rule.group_jid}:{self.config.schedule_time}"
@@ -145,8 +145,11 @@ class TrainHomeAlarmAction(Action):
     if not messages:
       return
     incoming = messages[0]
-    alarm_time = parse_alarm_time(incoming.text)
-    if alarm_time is None:
+    if not incoming.text.strip():
+      return
+
+    whatsapp_account = self.config.whatsapp_account.strip() or None
+    if await self._is_own_message(ctx, whatsapp_account, incoming.sender_jid):
       return
 
     store = PromptStore(ctx.storage)
@@ -162,10 +165,23 @@ class TrainHomeAlarmAction(Action):
       )
       return
 
-    whatsapp_account = self.config.whatsapp_account.strip() or None
+    alarm_time = parse_alarm_time(incoming.text)
+    if alarm_time is None:
+      await self._try_react(ctx, whatsapp_account, incoming, "❌")
+      await ctx.whatsapp.send_text(
+        whatsapp_account,
+        incoming.chat_jid,
+        (
+          f"❓ Couldn't understand the time {incoming.text.strip()!r}. "
+          "Please reply with a time like 17:30, 1730, 405, or 5:30pm."
+        ),
+      )
+      return
+
     target_datetime = datetime.combine(now.date(), alarm_time, tzinfo=now.tzinfo)
     alarm_start = target_datetime - timedelta(minutes=self.config.lead_minutes)
     if alarm_start <= now:
+      await self._try_react(ctx, whatsapp_account, incoming, "❌")
       await ctx.whatsapp.send_text(
         whatsapp_account,
         incoming.chat_jid,
@@ -198,6 +214,7 @@ class TrainHomeAlarmAction(Action):
         incoming.chat_jid,
         f"Failed to create calendar alarm for {alarm_start.strftime('%H:%M')}: {error}",
       )
+      await self._try_react(ctx, whatsapp_account, incoming, "❌")
       await ctx.whatsapp.send_text(
         whatsapp_account,
         incoming.chat_jid,
@@ -211,8 +228,39 @@ class TrainHomeAlarmAction(Action):
       result.event_id,
       alarm_start.isoformat(),
     )
+    await self._try_react(ctx, whatsapp_account, incoming, "✅")
     confirmation = f"✅ Calendar alarm set for {alarm_start.strftime('%H:%M')} ({summary})."
     await ctx.whatsapp.send_text(whatsapp_account, incoming.chat_jid, confirmation)
+
+  async def _is_own_message(
+    self, ctx: ActionContext, whatsapp_account: str | None, sender_jid: str
+  ) -> bool:
+    """Return True if `sender_jid` belongs to the configured bot WhatsApp account."""
+    own_identifiers = await ctx.messages.account_identifiers(whatsapp_account)
+    if not own_identifiers:
+      return False
+    canonical_sender = await ctx.messages.canonical_sender_id(sender_jid)
+    return canonical_sender in own_identifiers or sender_jid in own_identifiers
+
+  async def _try_react(
+    self,
+    ctx: ActionContext,
+    whatsapp_account: str | None,
+    incoming: IncomingMessage,
+    emoji: str,
+  ) -> None:
+    """Send an emoji reaction to `incoming`, logging a warning if the reaction fails."""
+    try:
+      await ctx.whatsapp.send_reaction(
+        whatsapp_account, incoming.chat_jid, incoming.id, incoming.sender_jid, emoji
+      )
+    except Exception as error:
+      ctx.log.warning(
+        "[TrainHomeAlarm Warning] Failed to react %s to %s: %s",
+        emoji,
+        incoming.id,
+        error,
+      )
 
   async def _check_home_assistant_conditions(self, ctx: ActionContext) -> bool:
     if not self.config.home_assistant_conditions:

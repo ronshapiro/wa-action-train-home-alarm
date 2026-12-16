@@ -6,12 +6,21 @@ import re
 from datetime import time
 
 _CLOCK_24H_PATTERN = re.compile(r"(\d{1,2}):(\d{2})")
-_COMPACT_24H_PATTERN = re.compile(r"(\d{2})(\d{2})")
+_COMPACT_24H_PATTERN = re.compile(r"(\d{1,2})(\d{2})")
 _CLOCK_12H_PATTERN = re.compile(r"(\d{1,2})(?::(\d{2}))?\s*(am|pm)", re.IGNORECASE)
 
 
+def _assume_pm_if_ambiguous(hour: int, minute: int) -> time | None:
+  """Validate 24-hour clock bounds and interpret 1..11 without meridiem as PM."""
+  if hour > 23 or minute > 59:
+    return None
+  if 1 <= hour <= 11:
+    hour += 12
+  return time(hour, minute)
+
+
 def parse_alarm_time(text: str) -> time | None:
-  """Parse a user-replied time string (`17:30`, `1730`, `5:30pm`, `5 pm`), or None if invalid."""
+  """Parse a user-replied time (`17:30`, `1730`, `405`, `5:30pm`), assuming PM for 1..11."""
   stripped = text.strip()
   if not stripped:
     return None
@@ -29,18 +38,9 @@ def parse_alarm_time(text: str) -> time | None:
       hour = 12 if hour == 12 else hour + 12
     return time(hour, minute)
 
-  match_24h = _CLOCK_24H_PATTERN.fullmatch(stripped)
-  if match_24h is not None:
-    hour, minute = int(match_24h.group(1)), int(match_24h.group(2))
-    if hour > 23 or minute > 59:
-      return None
-    return time(hour, minute)
-
-  match_compact = _COMPACT_24H_PATTERN.fullmatch(stripped)
-  if match_compact is not None:
-    hour, minute = int(match_compact.group(1)), int(match_compact.group(2))
-    if hour > 23 or minute > 59:
-      return None
-    return time(hour, minute)
+  for pattern in (_CLOCK_24H_PATTERN, _COMPACT_24H_PATTERN):
+    match = pattern.fullmatch(stripped)
+    if match is not None:
+      return _assume_pm_if_ambiguous(int(match.group(1)), int(match.group(2)))
 
   return None
