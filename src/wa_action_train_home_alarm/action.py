@@ -168,22 +168,12 @@ class TrainHomeAlarmAction(Action):
     alarm_time = parse_alarm_time(incoming.text)
     if alarm_time is None:
       await self._try_react(ctx, whatsapp_account, incoming, "❌")
-      await ctx.whatsapp.send_text(
-        whatsapp_account,
-        incoming.chat_jid,
-        f"❓ Couldn't understand the time {incoming.text.strip()!r}.",
-      )
       return
 
     target_datetime = datetime.combine(now.date(), alarm_time, tzinfo=now.tzinfo)
     alarm_start = target_datetime - timedelta(minutes=self.config.lead_minutes)
     if alarm_start <= now:
       await self._try_react(ctx, whatsapp_account, incoming, "❌")
-      await ctx.whatsapp.send_text(
-        whatsapp_account,
-        incoming.chat_jid,
-        f"⚠️ {alarm_start.strftime('%H:%M')} has already passed.",
-      )
       return
 
     alarm_end = alarm_start + timedelta(minutes=self.config.event_duration_minutes)
@@ -212,11 +202,7 @@ class TrainHomeAlarmAction(Action):
         f"Failed to create calendar alarm for {alarm_start.strftime('%H:%M')}: {error}",
       )
       await self._try_react(ctx, whatsapp_account, incoming, "❌")
-      await ctx.whatsapp.send_text(
-        whatsapp_account,
-        incoming.chat_jid,
-        f"❌ Failed to create calendar alarm for {alarm_start.strftime('%H:%M')}.",
-      )
+      await self._try_react(ctx, whatsapp_account, incoming, "❓")
       return
 
     ctx.log.info(
@@ -226,8 +212,6 @@ class TrainHomeAlarmAction(Action):
       alarm_start.isoformat(),
     )
     await self._try_react(ctx, whatsapp_account, incoming, "✅")
-    confirmation = f"✅ Calendar alarm set for {alarm_start.strftime('%H:%M')} ({summary})."
-    await ctx.whatsapp.send_text(whatsapp_account, incoming.chat_jid, confirmation)
 
   async def _is_own_message(
     self, ctx: ActionContext, whatsapp_account: str | None, sender_jid: str
