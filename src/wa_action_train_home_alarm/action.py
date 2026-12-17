@@ -202,6 +202,7 @@ class TrainHomeAlarmAction(Action):
         f"Failed to create calendar alarm for {alarm_start.strftime('%H:%M')}: {error}",
       )
       await self._try_react(ctx, whatsapp_account, incoming, "❌")
+      await self._try_react(ctx, whatsapp_account, incoming, "❓")
       return
 
     ctx.log.info(
