@@ -79,12 +79,21 @@ class FakeAppView:
 @dataclass
 class FakeWhatsApp:
   sent: list[tuple[str | None, str, str]] = field(default_factory=list)
+  reactions: list[tuple[str | None, str, str, str, str]] = field(default_factory=list)
 
   def send_text(self, account: str | None, jid: str, text: str) -> Awaitable[None]:
     async def send() -> None:
       self.sent.append((account, jid, text))
 
     return send()
+
+  def send_reaction(
+    self, account: str | None, jid: str, message_id: str, sender_jid: str, emoji: str
+  ) -> Awaitable[None]:
+    async def react() -> None:
+      self.reactions.append((account, jid, message_id, sender_jid, emoji))
+
+    return react()
 
   def send_image(
     self, account: str | None, jid: str, image: bytes, caption: str = ""
@@ -279,7 +288,10 @@ class FakeClock:
     return self.current
 
 
+@dataclass
 class FakeMessageHistory:
+  own_identifiers: list[str] = field(default_factory=lambda: ["rondo_prepaid", "972500000000"])
+
   async def get_latest_message_from_senders(
     self, chat_jid: str, sender_identifiers: Sequence[str], since: datetime
   ) -> ChatMessageRecord | None:
@@ -294,10 +306,10 @@ class FakeMessageHistory:
     raise NotImplementedError
 
   async def account_identifiers(self, account: str | None) -> list[str]:
-    raise NotImplementedError
+    return list(self.own_identifiers)
 
   async def canonical_sender_id(self, sender_jid: str) -> str:
-    raise NotImplementedError
+    return sender_jid.partition("@")[0].partition(":")[0]
 
 
 @dataclass
@@ -359,12 +371,16 @@ def make_action(group_jid: str = GROUP_JID, **options: object) -> TrainHomeAlarm
   return TrainHomeAlarmAction(config, RuleInfo(group_jid, 1))
 
 
-def make_message(text: str, chat_jid: str = GROUP_JID) -> IncomingMessage:
+def make_message(
+  text: str,
+  chat_jid: str = GROUP_JID,
+  sender_jid: str = "972549148935@s.whatsapp.net",
+) -> IncomingMessage:
   return IncomingMessage(
     id="msg-1",
     chat_jid=chat_jid,
     group_name="Train Home",
-    sender_jid="972549148935@s.whatsapp.net",
+    sender_jid=sender_jid,
     sender_name="Ron",
     sender_phone="+972549148935",
     text=text,
@@ -376,8 +392,13 @@ def make_message(text: str, chat_jid: str = GROUP_JID) -> IncomingMessage:
   ("raw", "expected"),
   [
     ("17:30", time(17, 30)),
-    (" 9:05 ", time(9, 5)),
+    (" 9:05 ", time(21, 5)),
+    ("9:05am", time(9, 5)),
+    ("405", time(16, 5)),
+    ("4:05", time(16, 5)),
     ("1805", time(18, 5)),
+    ("1205", time(12, 5)),
+    ("0:15", time(0, 15)),
     ("5:30pm", time(17, 30)),
     ("5:30 PM", time(17, 30)),
     ("6 pm", time(18, 0)),
@@ -397,11 +418,11 @@ def test_parse_alarm_time_invalid(raw: str):
   assert parse_alarm_time(raw) is None
 
 
-def test_wants_message_matches_time_replies():
+def test_wants_message_matches_non_empty_text():
   action = make_action()
   assert action.wants_message(MessagePreview(text="17:30", media_type=None))
-  assert action.wants_message(MessagePreview(text="5:30 pm", media_type=None))
-  assert not action.wants_message(MessagePreview(text="not today", media_type=None))
+  assert action.wants_message(MessagePreview(text="not today", media_type=None))
+  assert not action.wants_message(MessagePreview(text="   ", media_type=None))
 
 
 def test_validate_checks_ha_and_fields():
@@ -491,6 +512,61 @@ async def test_reply_sets_calendar_alarm(ctx: FakeContext):
     GROUP_JID,
     "✅ Calendar alarm set for 17:30 (Alarm: Train).",
   )
+  assert ctx.whatsapp.reactions == [
+    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "✅")
+  ]
+
+
+async def test_reply_with_compact_pm_time_sets_afternoon_alarm(ctx: FakeContext):
+  action = make_action()
+  assert await action.send_prompt(ctx)
+
+  ctx.now.current = datetime(2026, 12, 14, 13, 5, tzinfo=ISRAEL_TZ)
+  await action.handle(ctx, [make_message("405")])
+
+  assert len(ctx.gog.calendar_calls) == 1
+  assert ctx.gog.calendar_calls[0]["start"] == datetime(2026, 12, 14, 16, 5, tzinfo=ISRAEL_TZ)
+  assert ctx.whatsapp.reactions == [
+    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "✅")
+  ]
+
+
+async def test_reply_with_unrecognized_time_replies_and_reacts(ctx: FakeContext):
+  action = make_action()
+  assert await action.send_prompt(ctx)
+
+  ctx.now.current = datetime(2026, 12, 14, 13, 5, tzinfo=ISRAEL_TZ)
+  await action.handle(ctx, [make_message("maybe later")])
+
+  assert ctx.gog.calendar_calls == []
+  assert ctx.whatsapp.reactions == [
+    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❌")
+  ]
+  assert ctx.whatsapp.sent[-1] == (
+    "rondo_prepaid",
+    GROUP_JID,
+    "❓ Couldn't understand the time 'maybe later'.",
+  )
+
+
+async def test_own_message_is_ignored_even_with_active_prompt(ctx: FakeContext):
+  action = make_action()
+  assert await action.send_prompt(ctx)
+
+  ctx.now.current = datetime(2026, 12, 14, 13, 5, tzinfo=ISRAEL_TZ)
+  await action.handle(
+    ctx,
+    [
+      make_message(
+        "What time do you want an alarm for your train home?",
+        sender_jid="972500000000@s.whatsapp.net",
+      )
+    ],
+  )
+
+  assert ctx.gog.calendar_calls == []
+  assert ctx.whatsapp.reactions == []
+  assert len(ctx.whatsapp.sent) == 1
 
 
 async def test_reply_ignored_without_active_prompt_today(ctx: FakeContext):
@@ -515,6 +591,9 @@ async def test_reply_warns_if_time_already_passed(ctx: FakeContext):
   ctx.now.current = datetime(2026, 12, 14, 18, 0, tzinfo=ISRAEL_TZ)
   await action.handle(ctx, [make_message("17:30")])
   assert ctx.gog.calendar_calls == []
+  assert ctx.whatsapp.reactions == [
+    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❌")
+  ]
   assert ctx.whatsapp.sent[-1] == (
     "rondo_prepaid",
     GROUP_JID,
@@ -536,6 +615,9 @@ async def test_reply_handles_calendar_error(ctx: FakeContext):
       GROUP_JID,
       "Failed to create calendar alarm for 17:30: calendar quota exceeded",
     )
+  ]
+  assert ctx.whatsapp.reactions == [
+    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❌")
   ]
   assert ctx.whatsapp.sent[-1] == (
     "rondo_prepaid",
