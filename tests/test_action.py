@@ -586,7 +586,8 @@ async def test_reply_reacts_only_if_time_already_passed(ctx: FakeContext):
   await action.handle(ctx, [make_message("17:30")])
   assert ctx.gog.calendar_calls == []
   assert ctx.whatsapp.reactions == [
-    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❌")
+    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❌"),
+    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❓"),
   ]
   assert len(ctx.whatsapp.sent) == 1
 
@@ -607,7 +608,8 @@ async def test_reply_handles_calendar_error(ctx: FakeContext):
     )
   ]
   assert ctx.whatsapp.reactions == [
-    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❌")
+    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❌"),
+    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❓"),
   ]
   assert len(ctx.whatsapp.sent) == 1
 
