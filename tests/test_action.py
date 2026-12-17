@@ -545,8 +545,7 @@ async def test_reply_with_unrecognized_time_replies_and_reacts(ctx: FakeContext)
   assert ctx.whatsapp.sent[-1] == (
     "rondo_prepaid",
     GROUP_JID,
-    "❓ Couldn't understand the time 'maybe later'. "
-    "Please reply with a time like 17:30, 1730, 405, or 5:30pm.",
+    "❓ Couldn't understand the time 'maybe later'.",
   )
 
 

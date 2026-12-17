@@ -171,10 +171,7 @@ class TrainHomeAlarmAction(Action):
       await ctx.whatsapp.send_text(
         whatsapp_account,
         incoming.chat_jid,
-        (
-          f"❓ Couldn't understand the time {incoming.text.strip()!r}. "
-          "Please reply with a time like 17:30, 1730, 405, or 5:30pm."
-        ),
+        f"❓ Couldn't understand the time {incoming.text.strip()!r}.",
       )
       return
 
