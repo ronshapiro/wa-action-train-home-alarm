@@ -507,11 +507,7 @@ async def test_reply_sets_calendar_alarm(ctx: FakeContext):
     "location": "",
     "reminders": ("popup:1m",),
   }
-  assert ctx.whatsapp.sent[-1] == (
-    "rondo_prepaid",
-    GROUP_JID,
-    "✅ Calendar alarm set for 17:30 (Alarm: Train).",
-  )
+  assert len(ctx.whatsapp.sent) == 1
   assert ctx.whatsapp.reactions == [
     ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "✅")
   ]
@@ -526,12 +522,13 @@ async def test_reply_with_compact_pm_time_sets_afternoon_alarm(ctx: FakeContext)
 
   assert len(ctx.gog.calendar_calls) == 1
   assert ctx.gog.calendar_calls[0]["start"] == datetime(2026, 12, 14, 16, 5, tzinfo=ISRAEL_TZ)
+  assert len(ctx.whatsapp.sent) == 1
   assert ctx.whatsapp.reactions == [
     ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "✅")
   ]
 
 
-async def test_reply_with_unrecognized_time_replies_and_reacts(ctx: FakeContext):
+async def test_reply_with_unrecognized_time_reacts_only(ctx: FakeContext):
   action = make_action()
   assert await action.send_prompt(ctx)
 
@@ -542,11 +539,7 @@ async def test_reply_with_unrecognized_time_replies_and_reacts(ctx: FakeContext)
   assert ctx.whatsapp.reactions == [
     ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❌")
   ]
-  assert ctx.whatsapp.sent[-1] == (
-    "rondo_prepaid",
-    GROUP_JID,
-    "❓ Couldn't understand the time 'maybe later'.",
-  )
+  assert len(ctx.whatsapp.sent) == 1
 
 
 async def test_own_message_is_ignored_even_with_active_prompt(ctx: FakeContext):
@@ -585,7 +578,7 @@ async def test_reply_ignored_if_prompt_from_previous_day(ctx: FakeContext):
   assert len(ctx.whatsapp.sent) == 1
 
 
-async def test_reply_warns_if_time_already_passed(ctx: FakeContext):
+async def test_reply_reacts_only_if_time_already_passed(ctx: FakeContext):
   action = make_action()
   assert await action.send_prompt(ctx)
   ctx.now.current = datetime(2026, 12, 14, 18, 0, tzinfo=ISRAEL_TZ)
@@ -594,11 +587,7 @@ async def test_reply_warns_if_time_already_passed(ctx: FakeContext):
   assert ctx.whatsapp.reactions == [
     ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❌")
   ]
-  assert ctx.whatsapp.sent[-1] == (
-    "rondo_prepaid",
-    GROUP_JID,
-    "⚠️ 17:30 has already passed.",
-  )
+  assert len(ctx.whatsapp.sent) == 1
 
 
 async def test_reply_handles_calendar_error(ctx: FakeContext):
@@ -619,11 +608,7 @@ async def test_reply_handles_calendar_error(ctx: FakeContext):
   assert ctx.whatsapp.reactions == [
     ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❌")
   ]
-  assert ctx.whatsapp.sent[-1] == (
-    "rondo_prepaid",
-    GROUP_JID,
-    "❌ Failed to create calendar alarm for 17:30.",
-  )
+  assert len(ctx.whatsapp.sent) == 1
 
 
 async def test_trim_cache_removes_expired_prompts_and_keeps_recent_ones(ctx: FakeContext):

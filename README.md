@@ -7,7 +7,7 @@ Standalone custom action plugin for [`whatsapp-service`](https://github.com/rons
 1. Runs daily at `schedule_time` (e.g. `13:00` local time).
 2. Checks configured Home Assistant entity states (for example, that `device_tracker.ron` is `Ron work`).
 3. Sends a WhatsApp prompt to the configured group asking what time you want an alarm for your train home, and persists today's prompt in SQLite.
-4. When you reply with a time (e.g. `17:30`, `1730`, `5:30pm`), creates a Google Calendar event (`Alarm: Train` with a 5-minute duration and 1-minute popup reminder) and replies with confirmation.
+4. When you reply with a time (e.g. `17:30`, `1730`, `5:30pm`), creates a Google Calendar event (`Alarm: Train` with a 5-minute duration and 1-minute popup reminder) and reacts with ✅ (or ❌ if the time cannot be parsed, has passed, or creation fails).
 
 ## Configuration in `whatsapp-service` (`config.yaml`)
 
