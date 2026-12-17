@@ -537,9 +537,10 @@ async def test_reply_with_unrecognized_time_reacts_only(ctx: FakeContext):
 
   assert ctx.gog.calendar_calls == []
   assert ctx.whatsapp.reactions == [
-    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❌")
+    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❌"),
+    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❓"),
   ]
-  assert len(ctx.whatsapp.sent) == 1
+  assert len(ctx.whatsapp.sent) == 2
 
 
 async def test_own_message_is_ignored_even_with_active_prompt(ctx: FakeContext):
