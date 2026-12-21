@@ -38,7 +38,7 @@ from wa_action_train_home_alarm import (
 from wa_action_train_home_alarm.parser import parse_alarm_time
 
 ISRAEL_TZ = timezone(timedelta(hours=2))
-GROUP_JID = "120363433226102283@g.us"
+GROUP_JID = "123456789@g.us"
 _T = TypeVar("_T")
 
 
@@ -290,7 +290,7 @@ class FakeClock:
 
 @dataclass
 class FakeMessageHistory:
-  own_identifiers: list[str] = field(default_factory=lambda: ["rondo_prepaid", "972500000000"])
+  own_identifiers: list[str] = field(default_factory=lambda: ["rondo_prepaid", "222"])
 
   async def get_latest_message_from_senders(
     self, chat_jid: str, sender_identifiers: Sequence[str], since: datetime
@@ -374,7 +374,7 @@ def make_action(group_jid: str = GROUP_JID, **options: object) -> TrainHomeAlarm
 def make_message(
   text: str,
   chat_jid: str = GROUP_JID,
-  sender_jid: str = "972549148935@s.whatsapp.net",
+  sender_jid: str = "111@s.whatsapp.net",
 ) -> IncomingMessage:
   return IncomingMessage(
     id="msg-1",
@@ -382,7 +382,7 @@ def make_message(
     group_name="Train Home",
     sender_jid=sender_jid,
     sender_name="Ron",
-    sender_phone="+972549148935",
+    sender_phone="+111",
     text=text,
     timestamp=datetime(2026, 12, 14, 13, 5, tzinfo=ISRAEL_TZ),
   )
@@ -509,7 +509,7 @@ async def test_reply_sets_calendar_alarm(ctx: FakeContext):
   }
   assert len(ctx.whatsapp.sent) == 1
   assert ctx.whatsapp.reactions == [
-    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "✅")
+    ("rondo_prepaid", GROUP_JID, "msg-1", "111@s.whatsapp.net", "✅")
   ]
 
 
@@ -524,7 +524,7 @@ async def test_reply_with_compact_pm_time_sets_afternoon_alarm(ctx: FakeContext)
   assert ctx.gog.calendar_calls[0]["start"] == datetime(2026, 12, 14, 16, 5, tzinfo=ISRAEL_TZ)
   assert len(ctx.whatsapp.sent) == 1
   assert ctx.whatsapp.reactions == [
-    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "✅")
+    ("rondo_prepaid", GROUP_JID, "msg-1", "111@s.whatsapp.net", "✅")
   ]
 
 
@@ -537,8 +537,8 @@ async def test_reply_with_unrecognized_time_reacts_only(ctx: FakeContext):
 
   assert ctx.gog.calendar_calls == []
   assert ctx.whatsapp.reactions == [
-    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❌"),
-    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❓"),
+    ("rondo_prepaid", GROUP_JID, "msg-1", "111@s.whatsapp.net", "❌"),
+    ("rondo_prepaid", GROUP_JID, "msg-1", "111@s.whatsapp.net", "❓"),
   ]
   assert len(ctx.whatsapp.sent) == 2
 
@@ -553,7 +553,7 @@ async def test_own_message_is_ignored_even_with_active_prompt(ctx: FakeContext):
     [
       make_message(
         "What time do you want an alarm for your train home?",
-        sender_jid="972500000000@s.whatsapp.net",
+        sender_jid="222@s.whatsapp.net",
       )
     ],
   )
@@ -586,8 +586,8 @@ async def test_reply_reacts_only_if_time_already_passed(ctx: FakeContext):
   await action.handle(ctx, [make_message("17:30")])
   assert ctx.gog.calendar_calls == []
   assert ctx.whatsapp.reactions == [
-    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❌"),
-    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❓"),
+    ("rondo_prepaid", GROUP_JID, "msg-1", "111@s.whatsapp.net", "❌"),
+    ("rondo_prepaid", GROUP_JID, "msg-1", "111@s.whatsapp.net", "❓"),
   ]
   assert len(ctx.whatsapp.sent) == 1
 
@@ -608,8 +608,8 @@ async def test_reply_handles_calendar_error(ctx: FakeContext):
     )
   ]
   assert ctx.whatsapp.reactions == [
-    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❌"),
-    ("rondo_prepaid", GROUP_JID, "msg-1", "972549148935@s.whatsapp.net", "❓"),
+    ("rondo_prepaid", GROUP_JID, "msg-1", "111@s.whatsapp.net", "❌"),
+    ("rondo_prepaid", GROUP_JID, "msg-1", "111@s.whatsapp.net", "❓"),
   ]
   assert len(ctx.whatsapp.sent) == 1
 
